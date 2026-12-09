@@ -48,12 +48,23 @@ export const SEED_ROWS: Record<string, EntryRow[]> = {
     { "id": 2, "status": "待确认", "pending": true, "abnormal": true, "资源路径": "/api/product/info", "缓存命中": "miss", "过期策略": "no-cache", "登记编号": "CACH-0002", "负责人": "zhangsan", "生效版本": "1.2.1", "附注": "商品API未缓存" },
     { "id": 3, "status": "已确认", "pending": false, "abnormal": false, "资源路径": "/static/search.css", "缓存命中": "hit", "过期策略": "max-age=604800", "登记编号": "CACH-0003", "负责人": "lisi", "生效版本": "1.3.0", "附注": "搜索CSS缓存一周" },
     { "id": 4, "status": "已确认", "pending": false, "abnormal": false, "资源路径": "/static/logo.png", "缓存命中": "hit", "过期策略": "immutable", "登记编号": "CACH-0004", "负责人": "wangwu", "生效版本": "1.3.0", "附注": "Logo永久缓存" },
+    { "id": 5, "status": "待确认", "pending": true, "abnormal": false, "资源路径": "/atlas/chunks/trail-profile.js", "缓存命中": "partial", "过期策略": "max-age=3600", "登记编号": "CACH-0005", "负责人": "zhangsan", "生效版本": "1.3.1", "附注": "图册沿线剖面包，预热后允许缓存回访命中、禁用缓存不命中" },
   ],
   "prefetch": [
     { "id": 1, "status": "草稿", "pending": true, "abnormal": false, "目标路径": "/static/product-list.js", "预载策略": "prefetch", "触发时机": "viewport", "登记编号": "PREF-0001", "负责人": "zhangsan", "生效版本": "1.2.0", "附注": "列表页可见预取" },
     { "id": 2, "status": "待确认", "pending": true, "abnormal": true, "目标路径": "/static/checkout.js", "预载策略": "preload", "触发时机": "click", "登记编号": "PREF-0002", "负责人": "zhangsan", "生效版本": "1.2.1", "附注": "结算页点击预加载" },
     { "id": 3, "status": "已确认", "pending": false, "abnormal": false, "目标路径": "/static/search-results.js", "预载策略": "dns-prefetch", "触发时机": "hover", "登记编号": "PREF-0003", "负责人": "lisi", "生效版本": "1.3.0", "附注": "搜索结果DNS预解析" },
     { "id": 4, "status": "已确认", "pending": false, "abnormal": false, "目标路径": "https://api.example.com", "预载策略": "preconnect", "触发时机": "idle", "登记编号": "PREF-0004", "负责人": "wangwu", "生效版本": "1.3.0", "附注": "API域名空闲预连接" },
+    { "id": 5, "status": "待确认", "pending": true, "abnormal": false, "目标路径": "/atlas/chunks/trail-profile.js", "预载策略": "preload", "触发时机": "click", "登记编号": "PREF-0005", "负责人": "zhangsan", "生效版本": "1.3.1", "附注": "图册沿线剖面包，预热后回访命中暖缓存" },
+    { "id": 6, "status": "待确认", "pending": true, "abnormal": true, "目标路径": "/atlas/chunks/trail-profile.js", "预载策略": "preload", "触发时机": "click", "登记编号": "PREF-0006", "负责人": "zhangsan", "生效版本": "1.3.1", "附注": "并发标签页场景，禁用缓存回访仍为完整字节，待重新预热" },
+  ],
+  "browsersession": [
+    { "id": 1, "status": "回访完成", "pending": false, "abnormal": false, "测量申请编号": "MEAS-0001", "会话标签页": "标签页A", "观测阶段": "回访完成", "关联预载项": "PREF-0005", "图册资源路径": "/atlas/chunks/trail-profile.js", "预热首笔字节": 579, "回访字节": 300, "缓存开关": "允许缓存", "渲染分段": "北坡/山脊/东谷", "登记编号": "BSES-0001", "负责人": "zhangsan", "生效版本": "1.3.1", "附注": "原预热会话，允许缓存回访300B小于预热579B，暖缓存证据成立" },
+    { "id": 2, "status": "待重新预热", "pending": true, "abnormal": true, "测量申请编号": "MEAS-0001", "会话标签页": "标签页B", "观测阶段": "待重新预热", "关联预载项": "PREF-0006", "图册资源路径": "/atlas/chunks/trail-profile.js", "预热首笔字节": 579, "回访字节": 579, "缓存开关": "禁用缓存", "渲染分段": "北坡/山脊/东谷", "登记编号": "BSES-0002", "负责人": "zhangsan", "生效版本": "1.3.1", "附注": "标签页A首笔资源未结束时又开的新预热，因并发改道为待重新预热；禁用缓存回访仍579B，确认重新预热后也不能认作已暖" },
+    { "id": 3, "status": "已受理", "pending": true, "abnormal": false, "测量申请编号": "MEAS-0002", "会话标签页": "标签页A", "观测阶段": "已受理", "关联预载项": "", "图册资源路径": "/atlas/chunks/trail-profile.js", "预热首笔字节": "", "回访字节": "", "缓存开关": "允许缓存", "渲染分段": "", "登记编号": "BSES-0003", "负责人": "lisi", "生效版本": "1.3.1", "附注": "重开的测量申请，显示已受理可继续开始预热" },
+    { "id": 4, "status": "预热中", "pending": true, "abnormal": false, "测量申请编号": "MEAS-0003", "会话标签页": "标签页A", "观测阶段": "预热中", "关联预载项": "", "图册资源路径": "/atlas/chunks/trail-profile.js", "预热首笔字节": 579, "回访字节": "", "缓存开关": "允许缓存", "渲染分段": "北坡/山脊/东谷", "登记编号": "BSES-0004", "负责人": "wangwu", "生效版本": "1.3.1", "附注": "正在预热，首笔图册资源尚未结束" },
+    { "id": 5, "status": "可正式测量", "pending": true, "abnormal": false, "测量申请编号": "MEAS-0004", "会话标签页": "标签页A", "观测阶段": "可正式测量", "关联预载项": "", "图册资源路径": "/atlas/chunks/trail-profile.js", "预热首笔字节": 579, "回访字节": "", "缓存开关": "允许缓存", "渲染分段": "北坡/山脊/东谷", "登记编号": "BSES-0005", "负责人": "wangwu", "生效版本": "1.3.1", "附注": "预热已完成，可开始正式测量并发起真实回访" },
+    { "id": 6, "status": "回访待复核", "pending": true, "abnormal": true, "测量申请编号": "MEAS-0005", "会话标签页": "标签页A", "观测阶段": "回访待复核", "关联预载项": "", "图册资源路径": "/atlas/chunks/trail-profile.js", "预热首笔字节": 579, "回访字节": 579, "缓存开关": "允许缓存", "渲染分段": "北坡/山脊/东谷", "登记编号": "BSES-0006", "负责人": "lisi", "生效版本": "1.3.1", "附注": "两次都只看到三段渲染，但回访字节未下降，复核应拦下" },
   ],
   "font": [
     { "id": 1, "status": "草稿", "pending": true, "abnormal": false, "字体名称": "Roboto-Regular", "文件格式": "woff2", "加载耗时": 450, "登记编号": "FONT-0001", "负责人": "zhangsan", "生效版本": "1.2.0", "附注": "主字体已优化" },

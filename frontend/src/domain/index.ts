@@ -7,6 +7,7 @@ import * as layout from './layout'
 import * as paint from './paint'
 import * as cache from './cache'
 import * as prefetch from './prefetch'
+import * as browsersession from './browsersession'
 import * as font from './font'
 import * as image from './image'
 import * as thirdparty from './thirdparty'
@@ -27,6 +28,7 @@ const DOMAINS = {
   paint,
   cache,
   prefetch,
+  browsersession,
   font,
   image,
   thirdparty,

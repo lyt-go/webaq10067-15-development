@@ -51,6 +51,14 @@
       </div>
     </div>
 
+    <ObservationReviewPanel
+      v-if="isObservationModule"
+      :mode="meta.key === 'browsersession' ? 'browsersession' : 'prefetch'"
+      :board="observationBoard"
+      :queue="prefetchReviewQueue"
+      @action="handleObservationAction"
+    />
+
     <p class="status-legend">
       <span v-for="item in statusSummary" :key="item.status" class="legend-item">
         {{ item.status }}：{{ item.count }}
@@ -140,12 +148,16 @@ import {
   exportJSON,
   getAggregations,
   listEntries,
+  loadObservationBoard,
+  loadPrefetchReviewQueue,
   moduleMeta,
   runAction as applyAction,
   batchAction as batchActionService,
   resetModule as resetModuleService,
 } from '@/api/local-service'
+import type { ObservationBoardItem, PrefetchReviewItem } from '@/api/local-service'
 import type { EntryRow } from '@/data/types'
+import ObservationReviewPanel from '@/components/ObservationReviewPanel.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
@@ -160,6 +172,10 @@ const createValues = ref<Record<string, string>>({})
 const crossModuleData = ref<{ name: string; count: number }[]>([])
 const aggregationData = ref<Record<string, unknown> | null>(null)
 const anomalies = ref<{ rowId: number; message: string }[]>([])
+const observationBoard = ref<ObservationBoardItem[]>([])
+const prefetchReviewQueue = ref<PrefetchReviewItem[]>([])
+
+const isObservationModule = computed(() => meta.key === 'browsersession' || meta.key === 'prefetch')
 
 const flatAggregations = computed(() => {
   if (!aggregationData.value) return {}
@@ -304,6 +320,29 @@ async function loadAnomalies() {
   } catch { /* ignore */ }
 }
 
+async function loadObservationData() {
+  if (!isObservationModule.value) return
+  try {
+    const board = loadObservationBoard()
+    observationBoard.value = board
+    prefetchReviewQueue.value = loadPrefetchReviewQueue()
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '观测复核数据读取失败'
+  }
+}
+
+/** 复核面板上的动作统一走 runAction，落盘后刷新看板与清单。 */
+async function handleObservationAction(action: string, row: EntryRow) {
+  errorMessage.value = ''
+  try {
+    const result = applyAction('browsersession', Number(row.id), action)
+    if (!result.ok) throw new Error(result.message)
+    await reload()
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '观测操作失败'
+  }
+}
+
 let requestNumber = 0
 async function reload() {
   const current = ++requestNumber
@@ -313,7 +352,7 @@ async function reload() {
     if (current !== requestNumber) return
     rows.value = payload.items
     total.value = payload.total
-    await Promise.all([loadCrossModuleData(), loadAggregations(), loadAnomalies()])
+    await Promise.all([loadCrossModuleData(), loadAggregations(), loadAnomalies(), loadObservationData()])
   } catch (error) {
     if (current === requestNumber) errorMessage.value = error instanceof Error ? error.message : '业务列表读取失败'
   }

@@ -63,9 +63,23 @@ export function runAction(key: string, id: number, action: string): ActionResult
   const hold = meta.hold
   if (hold && action === hold.action) {
     const link = rows[index][hold.match_field]
-    if (!link || listRows(hold.source).some(row => row[hold.match_field] === link && row.status === hold.source_status)) {
-      return { ok: false, message: hold.message }
+    const sourceField = hold.source_match_field ?? hold.match_field
+    // 仅当来源模块里确实挂接了关联流程时才启用门禁；未挂接的历史条目沿用原通用流转。
+    const linked = link ? listRows(hold.source).some((sourceRow) => sourceRow[sourceField] === link) : false
+    if (linked) {
+      const satisfied = listRows(hold.source).some(
+        (sourceRow) => sourceRow[sourceField] === link && sourceRow.status === hold.source_status,
+      )
+      if (!satisfied) {
+        return { ok: false, message: hold.message }
+      }
     }
+  }
+  // 领域级动作门禁（如浏览器观测的会话隔离与回访证据裁决）。
+  const guard = (domain as { guardAction?: (action: string, row: EntryRow) => string | null }).guardAction
+  if (guard) {
+    const blocked = guard(action, rows[index])
+    if (blocked) return { ok: false, message: blocked }
   }
   const lastStatus = meta.statuses[meta.statuses.length - 1]
   const updated: EntryRow = {
@@ -73,6 +87,11 @@ export function runAction(key: string, id: number, action: string): ActionResult
     status: target,
     pending: target !== lastStatus && target !== '已确认',
     abnormal: NEGATIVE_ACTIONS.some((verb) => action.startsWith(verb)),
+  }
+  // 浏览器观测：阶段状态落盘到观测阶段字段，并处理并发会话与回访证据。
+  let finalStatus = target
+  if (key === 'browsersession') {
+    finalStatus = applyBrowserSessionRules(action, updated)
   }
   const next = [...rows]
   next[index] = updated
@@ -86,7 +105,39 @@ export function runAction(key: string, id: number, action: string): ActionResult
     syncChunksOnBundleConfirm(updated)
   }
 
-  return { ok: true, message: `${meta.entity}已${action}，当前状态「${target}」` }
+  return { ok: true, message: `${meta.entity}已${action}，当前阶段「${finalStatus}」` }
+}
+
+const BROWSER_TERMINAL_STATUSES = ['回访完成', '已撤回']
+
+/**
+ * 浏览器观测落盘规则：
+ * - 观测阶段字段与状态机保持同步，列表里直接能看到当前所处阶段；
+ * - 开始预热撞上同申请的另一活跃会话时，本会话落到「待重新预热」；
+ * - 回访待复核且暂无本会话暖证据时挂异常，提示复查人不能凭三段渲染认定；
+ * - 复核通过（门禁已保证证据成立）后清除异常并结束。
+ */
+function applyBrowserSessionRules(action: string, row: EntryRow): string {
+  const session = domainFor('browsersession') as typeof import('@/domain/browsersession')
+  const status = session.ACTION_RULES[action] ?? String(row.status)
+
+  let finalStatus = status
+  if (action === '开始预热' && session.hasConcurrentActiveSession(
+    session.applicationKey(row['测量申请编号']), Number(row.id),
+  )) {
+    finalStatus = '待重新预热'
+  }
+
+  row.status = finalStatus
+  row['观测阶段'] = finalStatus
+  row.pending = !BROWSER_TERMINAL_STATUSES.includes(finalStatus)
+
+  if (finalStatus === '回访待复核') {
+    row.abnormal = session.reviewBlocker(row) !== null
+  } else if (finalStatus === '回访完成') {
+    row.abnormal = false
+  }
+  return finalStatus
 }
 
 function syncBaselineOnProfileConfirm(profile: EntryRow): void {
@@ -259,4 +310,92 @@ export function getAggregations(key: string): Record<string, unknown> | null {
     return domain.aggregations(listRows(key))
   }
   return null
+}
+
+export type ObservationBoardItem = {
+  row: EntryRow
+  application: string
+  tab: string
+  phase: string
+  resourcePath: string
+  warmBytes: number | null
+  revisitBytes: number | null
+  cacheSwitch: string
+  hasEvidence: boolean
+  blocker: string | null
+  concurrent: boolean
+  reviewable: boolean
+}
+
+/**
+ * 浏览器观测看板：按测量申请归并各标签页会话，标明阶段、暖缓存证据与并发情况。
+ * 复查人据此判断每个会话是可继续、待复核还是需要确认后重新预热。
+ */
+export function loadObservationBoard(): ObservationBoardItem[] {
+  const session = domainFor('browsersession') as typeof import('@/domain/browsersession')
+  return listRows('browsersession').map((row) => {
+    const application = session.applicationKey(row['测量申请编号'])
+    const blocker = session.reviewBlocker(row)
+    return {
+      row,
+      application,
+      tab: String(row['会话标签页'] ?? ''),
+      phase: String(row.status),
+      resourcePath: String(row['图册资源路径'] ?? ''),
+      warmBytes: toByteNumber(row['预热首笔字节']),
+      revisitBytes: toByteNumber(row['回访字节']),
+      cacheSwitch: String(row['缓存开关'] ?? ''),
+      hasEvidence: session.hasWarmCacheEvidence(row),
+      blocker,
+      concurrent: session.hasConcurrentActiveSession(application, Number(row.id)),
+      reviewable: String(row.status) === '回访待复核',
+    }
+  })
+}
+
+export type PrefetchReviewItem = {
+  prefetch: EntryRow
+  sessions: ObservationBoardItem[]
+  evidenceReady: boolean
+  pendingReview: number
+  blocked: number
+  reason: string
+}
+
+/**
+ * 预加载项待复核清单：把观测阶段状态反映到每个预加载项上。
+ * 只有关联会话取得本会话回访完成的暖缓存证据，确认预载才会放行。
+ */
+export function loadPrefetchReviewQueue(): PrefetchReviewItem[] {
+  const board = loadObservationBoard()
+  return listRows('prefetch').map((prefetch) => {
+    const ref = String(prefetch['登记编号'] ?? '')
+    const sessions = board.filter((item) => String(item.row['关联预载项'] ?? '') === ref)
+    if (!sessions.length) {
+      return { prefetch, sessions, evidenceReady: false, pendingReview: 0, blocked: 0, reason: '未挂接浏览器观测' }
+    }
+    const evidenceReady = sessions.some((item) => item.phase === '回访完成' && item.hasEvidence)
+    const pendingReview = sessions.filter((item) => item.reviewable).length
+    // 只要存在未取得本会话暖证据的关联会话（含被复核拦下、待重新预热、仍在预热），就计入阻塞。
+    const blocked = sessions.filter((item) => !(item.phase === '回访完成' && item.hasEvidence)).length
+    let reason: string
+    if (evidenceReady) {
+      reason = '已取得本会话回访完成的暖缓存证据，可确认预载'
+    } else if (sessions.some((item) => item.blocker !== null)) {
+      reason = '回访缺少本会话字节证据，不能凭三段渲染认定暖缓存'
+    } else if (pendingReview > 0) {
+      reason = '回访已发起，等待复查人复核'
+    } else if (sessions.some((item) => item.phase === '待重新预热')) {
+      reason = '会话因并发访问需确认后重新预热，尚未取得本会话暖缓存'
+    } else {
+      reason = '观测会话仍在预热或可测量阶段，尚未完成真实回访'
+    }
+    return { prefetch, sessions, evidenceReady, pendingReview, blocked, reason }
+  })
+}
+
+function toByteNumber(value: unknown): number | null {
+  if (value === undefined || value === null || String(value).trim() === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
 }
